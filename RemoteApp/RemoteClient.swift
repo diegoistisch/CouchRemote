@@ -41,6 +41,8 @@ final class RemoteClient: ObservableObject {
     @Published private(set) var apps: [HomeApp] = []
     /// Animes für „Als Nächstes“ am Fernseher (kommen vom Mac).
     @Published private(set) var anime: [AnimeEntry] = []
+    /// Ob der Mac „Opening überspringen“ automatisch drückt (Einstellung liegt auf dem Mac).
+    @Published private(set) var autoSkip = false
     /// Gesetzt = Tastatur-Sheet ist offen.
     @Published var keyboardRequest: KeyboardRequest?
     /// Trackpad läuft über den schnellen UDP-Kanal.
@@ -225,6 +227,8 @@ final class RemoteClient: ObservableObject {
             fastActive = fastConnection != nil
         case .notice(let text):
             showNotice(text)
+        case .autoSkip(let enabled):
+            autoSkip = enabled
         }
     }
 
@@ -488,6 +492,14 @@ final class RemoteClient: ObservableObject {
         guard isConnected else { return }
         anime = newAnime
         sendMessage(.setAnime(newAnime))
+    }
+
+    /// „Opening automatisch überspringen“ umschalten. Lokal sofort übernehmen, der Mac bestätigt.
+    func setAutoSkip(_ enabled: Bool) {
+        guard isConnected else { return }
+        autoSkip = enabled
+        sendMessage(.setAutoSkip(enabled))
+        showNotice(enabled ? "Opening wird automatisch übersprungen" : "Automatisch überspringen aus")
     }
 
     /// Tasten und Klicks: sofort senden.

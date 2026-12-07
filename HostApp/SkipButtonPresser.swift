@@ -6,6 +6,8 @@ import ApplicationServices
 /// 1. In Chrome und Safari per JavaScript (AppleScript). Nötig, weil Crunchyroll den Knopf mit
 ///    `aria-hidden` vor den Bedienungshilfen versteckt. Braucht im Browser einmal
 ///    „JavaScript von Apple Events erlauben“ (Chrome: Darstellen → Entwickler).
+///    Ist der Knopf gerade ausgeblendet, wird der Player erst per Mausbewegung aufgeweckt und
+///    zur Not der versteckte Knopf direkt geklickt.
 /// 2. Sonst über die Bedienungshilfen: kurzer Text mit „überspringen“ bzw. „skip“ in der Webseite.
 /// Läuft nicht auf dem Main-Thread.
 enum SkipButtonPresser {
@@ -37,8 +39,23 @@ enum SkipButtonPresser {
     static func press() -> String {
         guard InputInjector.hasAccessibility(prompt: false) else { return "Bedienungshilfen fehlen am Mac" }
 
-        let script = pressViaJavaScript()
+        // 1. Sichtbaren Knopf drücken.
+        var script = runInBrowsers(findScript(includeHidden: false))
         if case .pressed(let label) = script { return "„\(label)“ gedrückt" }
+
+        // 2. Der Player blendet den Knopf aus, solange sich die Maus nicht bewegt. Also den Player
+        //    „aufwecken“ (Mausereignisse per JavaScript plus echter 1-px-Ruck) und nochmal suchen.
+        if case .failed = script {} else {
+            _ = runInBrowsers(revealScript)
+            nudgeMouse()
+            Thread.sleep(forTimeInterval: 0.4) // Einblend-Animation abwarten
+            script = runInBrowsers(findScript(includeHidden: false))
+            if case .pressed(let label) = script { return "„\(label)“ gedrückt" }
+
+            // 3. Notfalls den noch versteckten Knopf direkt klicken (click() geht auch ohne Anzeige).
+            script = runInBrowsers(findScript(includeHidden: true))
+            if case .pressed(let label) = script { return "„\(label)“ gedrückt" }
+        }
 
         let deadline = Date().addingTimeInterval(timeBudget)
         var candidate: Candidate?
@@ -60,6 +77,23 @@ enum SkipButtonPresser {
             click(at: CGPoint(x: candidate.frame.midX, y: candidate.frame.midY))
         }
         return "„\(candidate.text)“ gedrückt"
+    }
+
+    /// Für „Automatisch überspringen“: drückt nur einen gerade sichtbaren Knopf, ohne Mausbewegung
+    /// und ohne Bedienungshilfen-Suche (läuft im Sekundentakt).
+    enum AutoResult {
+        case pressed(String)
+        case notFound
+        /// JavaScript im Browser nicht erlaubt (Einstellung oder Automation-Berechtigung fehlt).
+        case notAllowed
+    }
+
+    static func pressIfVisible() -> AutoResult {
+        switch runInBrowsers(findScript(includeHidden: false)) {
+        case .pressed(let label): return .pressed(label)
+        case .notFound: return .notFound
+        case .failed: return .notAllowed
+        }
     }
 
     /// Vorderste App zuerst, danach alle laufenden Browser.
@@ -183,35 +217,70 @@ enum SkipButtonPresser {
     }
 
     /// Sucht den Knopf in allen Dokumenten (auch gleich-originigen Iframes), klickt ihn und gibt
-    /// seine Beschriftung zurück (leer = nicht gefunden). Ohne doppelte Anführungszeichen und
+    /// seine Beschriftung zurück (leer = nicht gefunden). Mit `includeHidden` zählen auch Knöpfe,
+    /// die gerade ausgeblendet sind (z. B. `display: none`). Ohne doppelte Anführungszeichen und
     /// Backslashes, damit es unverändert in einen AppleScript-String passt.
-    private static let javaScript = """
+    private static func findScript(includeHidden: Bool) -> String {
+        """
+        (() => {
+          const includeHidden = \(includeHidden);
+          const words = ['überspringen', 'skip'], preferred = ['opening', 'intro', 'vorspann'];
+          const docs = [document];
+          for (const frame of document.querySelectorAll('iframe')) {
+            try { if (frame.contentDocument) docs.push(frame.contentDocument); } catch (e) {}
+          }
+          const found = [];
+          for (const doc of docs) {
+            for (const button of doc.querySelectorAll('button, [role=button]')) {
+              const text = (button.getAttribute('aria-label') || button.textContent || '').trim();
+              const lower = text.toLowerCase();
+              if (!text || text.length > 40 || !words.some(w => lower.includes(w))) continue;
+              if (button.disabled) continue;
+              const rect = button.getBoundingClientRect();
+              const visible = rect.width >= 4 && rect.height >= 4;
+              if (!visible && !includeHidden) continue;
+              found.push([button, text]);
+            }
+          }
+          const hit = found.find(([, t]) => preferred.some(p => t.toLowerCase().includes(p))) || found[0];
+          if (!hit) return '';
+          hit[0].click();
+          return hit[1];
+        })()
+        """
+    }
+
+    /// Schickt Mausereignisse an den Player (oberstes Element in der Mitte und jedes Video), damit
+    /// er seine Bedienelemente samt Überspringen-Knopf einblendet. Gibt immer '' zurück.
+    private static let revealScript = """
     (() => {
-      const words = ['überspringen', 'skip'], preferred = ['opening', 'intro', 'vorspann'];
       const docs = [document];
       for (const frame of document.querySelectorAll('iframe')) {
         try { if (frame.contentDocument) docs.push(frame.contentDocument); } catch (e) {}
       }
-      const found = [];
       for (const doc of docs) {
-        for (const button of doc.querySelectorAll('button, [role=button]')) {
-          const text = (button.getAttribute('aria-label') || button.textContent || '').trim();
-          const lower = text.toLowerCase();
-          if (!text || text.length > 40 || !words.some(w => lower.includes(w))) continue;
-          const rect = button.getBoundingClientRect();
-          if (rect.width < 4 || rect.height < 4) continue;
-          found.push([button, text]);
+        const view = doc.defaultView;
+        if (!view) continue;
+        const x = Math.round(view.innerWidth / 2) + 1, y = Math.round(view.innerHeight / 2) + 1;
+        const targets = new Set(doc.querySelectorAll('video'));
+        const top = doc.elementFromPoint(x, y);
+        if (top) targets.add(top);
+        for (const target of targets) {
+          const init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, view: view };
+          for (const type of ['pointerover', 'pointerenter', 'pointermove']) {
+            try { target.dispatchEvent(new view.PointerEvent(type, init)); } catch (e) {}
+          }
+          for (const type of ['mouseover', 'mouseenter', 'mousemove']) {
+            target.dispatchEvent(new view.MouseEvent(type, init));
+          }
         }
       }
-      const hit = found.find(([, t]) => preferred.some(p => t.toLowerCase().includes(p))) || found[0];
-      if (!hit) return '';
-      hit[0].click();
-      return hit[1];
+      return '';
     })()
     """
 
     /// Aktiver Tab jedes Fensters der laufenden Browser (Browser werden nicht gestartet).
-    private static func pressViaJavaScript() -> ScriptResult {
+    private static func runInBrowsers(_ javaScript: String) -> ScriptResult {
         let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         var failure: String?
 
@@ -247,6 +316,20 @@ enum SkipButtonPresser {
             }
         }
         return failure.map(ScriptResult.failed) ?? .notFound
+    }
+
+    // MARK: - Maus
+
+    /// Bewegt den Zeiger 1 px hin und zurück. Echte Bewegung, falls der Player künstliche
+    /// Mausereignisse ignoriert. Der Zeiger landet wieder genau dort, wo er war.
+    private static func nudgeMouse() {
+        guard let original = CGEvent(source: nil)?.location else { return }
+        let source = CGEventSource(stateID: .hidSystemState)
+        for point in [CGPoint(x: original.x + 1, y: original.y), original] {
+            CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?
+                .post(tap: .cghidEventTap)
+            Thread.sleep(forTimeInterval: 0.05)
+        }
     }
 
     // MARK: - Klicken
