@@ -21,7 +21,10 @@ final class AniListTests: XCTestCase {
             {"id":1,"title":{"romaji":"Sousou no Frieren","english":"Frieren: Beyond Journey's End"},
              "status":"RELEASING","episodes":28,"format":"TV","seasonYear":2026,
              "siteUrl":"https://anilist.co/anime/1","coverImage":{"medium":"https://img/1.jpg"},
-             "nextAiringEpisode":{"episode":6,"airingAt":1795453230}},
+             "nextAiringEpisode":{"episode":6,"airingAt":1795453230},
+             "externalLinks":[{"site":"Official Site","url":"https://frieren-anime.jp"},
+                              {"site":"Crunchyroll","url":"http://www.crunchyroll.com/frieren"},
+                              {"site":"Crunchyroll","url":"https://www.crunchyroll.com/series/GG5H5XQX4/frieren?utm=x"}]},
             {"id":2,"title":{"romaji":"One Piece","english":null},"status":"RELEASING","episodes":null,
              "format":"TV","seasonYear":1999,"siteUrl":null,"coverImage":null,"nextAiringEpisode":null}
           ]},
@@ -44,6 +47,10 @@ final class AniListTests: XCTestCase {
         XCTAssertEqual(media[1].title, "One Piece")
         XCTAssertNil(media[1].episodes)
         XCTAssertNil(media[1].lastEpisode)
+        // Crunchyroll: der Link, der die App öffnet, ohne Anhang. Ohne `externalLinks` keiner.
+        XCTAssertEqual(media[0].crunchyrollURL, URL(string: "https://www.crunchyroll.com/series/GG5H5XQX4/frieren"))
+        XCTAssertEqual(media[0].info().crunchyrollURL, media[0].crunchyrollURL)
+        XCTAssertNil(media[1].crunchyrollURL)
     }
 
     func testParseError() {
@@ -149,5 +156,6 @@ final class AniListTests: XCTestCase {
         XCTAssertNil(entries.first?.aniList)
         XCTAssertTrue(entries.first?.knowsTotalEpisodes ?? false)
         XCTAssertEqual(entries.first?.episodeText(4), "Folge 4 von 28")
+        XCTAssertNil(entries.first?.crunchyrollLink)
     }
 }

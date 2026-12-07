@@ -68,6 +68,7 @@ struct AnimeSheet: View {
                     // Gleicher Eintrag (gleiche ID), ab jetzt mit Live-Daten
                     var linked = AnimeEntry(media: media)
                     linked.id = entry.id
+                    linked.crunchyrollURL = entry.crunchyrollURL
                     client.setAnime(client.anime.map { $0.id == entry.id ? linked : $0 })
                 }
             }
@@ -248,6 +249,14 @@ struct AnimeSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                Task { await CrunchyrollOpener.open(entry) }
+            } label: {
+                Label(entry.crunchyrollLink != nil ? "In Crunchyroll öffnen" : "Auf Crunchyroll suchen",
+                      systemImage: entry.crunchyrollLink != nil ? "play.rectangle" : "magnifyingglass")
+            }
+        }
     }
 
     /// „Dienstag, 17:00“, bei AniList mit Status davor („Läuft · Dienstag, 17:00“).
@@ -276,6 +285,7 @@ struct AnimeEditor: View {
     @State private var totalEpisodes: Int
     @State private var weekday: Int
     @State private var time: Date
+    @State private var crunchyrollURL: URL?
 
     init(entry: AnimeEntry?, onSave: @escaping (AnimeEntry) -> Void, onLink: (() -> Void)? = nil) {
         self.entry = entry
@@ -290,6 +300,7 @@ struct AnimeEditor: View {
         let hour = entry?.hour ?? 17
         let minute = entry?.minute ?? 0
         _time = State(initialValue: calendar.date(bySettingHour: hour, minute: minute, second: 0, of: now) ?? now)
+        _crunchyrollURL = State(initialValue: entry?.crunchyrollURL)
     }
 
     private var draft: AnimeEntry? {
@@ -302,7 +313,8 @@ struct AnimeEditor: View {
             weekday: weekday,
             hour: parts.hour ?? 0,
             minute: parts.minute ?? 0,
-            updatedAt: Date()
+            updatedAt: Date(),
+            crunchyrollURL: crunchyrollURL
         )
         return candidate.isValid ? candidate : nil
     }
@@ -344,6 +356,12 @@ struct AnimeEditor: View {
                         LabeledContent("Folge \(next.episode)", value: AnimeEntry.releaseLabel(for: next.date))
                     } header: {
                         Text("Als Nächstes")
+                    }
+                }
+
+                if let draft {
+                    CrunchyrollSection(entry: draft) { link in
+                        crunchyrollURL = link
                     }
                 }
 

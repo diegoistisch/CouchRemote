@@ -207,6 +207,15 @@ struct AnimeDetailView: View {
                 LabeledContent("Insgesamt", value: entry.knowsTotalEpisodes ? "\(entry.totalEpisodes)" : "noch offen")
             }
 
+            CrunchyrollSection(entry: entry) { link in
+                client.setAnime(client.anime.map { item in
+                    guard item.id == entryID else { return item }
+                    var changed = item
+                    changed.crunchyrollURL = link
+                    return changed
+                })
+            }
+
             if let aniList = entry.aniList {
                 Section {
                     if let url = aniList.siteURL {
