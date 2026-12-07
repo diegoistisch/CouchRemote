@@ -156,6 +156,7 @@ final class HomeController: ObservableObject {
                       knownInfo.syncedAt > incoming.syncedAt else { return entry }
                 var merged = known
                 merged.title = entry.title
+                merged.crunchyrollURL = entry.crunchyrollURL
                 return merged
             }
         saveAnime()

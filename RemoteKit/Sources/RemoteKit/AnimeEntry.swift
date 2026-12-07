@@ -25,9 +25,12 @@ public struct AnimeEntry: Codable, Equatable, Hashable, Identifiable, Sendable {
     public var updatedAt: Date
     /// Live-Daten von AniList. `nil` = von Hand eingetragen.
     public var aniList: AniListInfo?
+    /// Von Hand eingefügter Crunchyroll-Link. Hat Vorrang vor dem Link von AniList (`crunchyrollLink`).
+    public var crunchyrollURL: URL?
 
     public init(id: UUID = UUID(), title: String, currentEpisode: Int, totalEpisodes: Int,
-                weekday: Int, hour: Int, minute: Int, updatedAt: Date = Date(), aniList: AniListInfo? = nil) {
+                weekday: Int, hour: Int, minute: Int, updatedAt: Date = Date(), aniList: AniListInfo? = nil,
+                crunchyrollURL: URL? = nil) {
         self.id = id
         self.title = title
         self.currentEpisode = currentEpisode
@@ -37,6 +40,7 @@ public struct AnimeEntry: Codable, Equatable, Hashable, Identifiable, Sendable {
         self.minute = minute
         self.updatedAt = updatedAt
         self.aniList = aniList
+        self.crunchyrollURL = crunchyrollURL
     }
 
     public static let maxCount = 50
@@ -50,6 +54,7 @@ public struct AnimeEntry: Codable, Equatable, Hashable, Identifiable, Sendable {
             && (1...7).contains(weekday)
             && (0...23).contains(hour)
             && (0...59).contains(minute)
+            && crunchyrollURL.map { Crunchyroll.isCrunchyrollURL($0) && $0.absoluteString.count <= 500 } ?? true
     }
 
     // MARK: - AniList
