@@ -16,12 +16,14 @@ public struct AniListInfo: Codable, Equatable, Hashable, Sendable {
     public var lastAiredAt: Date?
     public var coverURL: URL?
     public var siteURL: URL?
+    /// Link auf die Serie bei Crunchyroll (aus den externen Links von AniList), falls es dort läuft.
+    public var crunchyrollURL: URL?
     /// Wann der Mac die Daten zuletzt geholt hat.
     public var syncedAt: Date
 
     public init(id: Int, status: String, episodes: Int? = nil, nextEpisode: Int? = nil, nextAiringAt: Date? = nil,
                 lastEpisode: Int? = nil, lastAiredAt: Date? = nil, coverURL: URL? = nil, siteURL: URL? = nil,
-                syncedAt: Date = Date()) {
+                crunchyrollURL: URL? = nil, syncedAt: Date = Date()) {
         self.id = id
         self.status = status
         self.episodes = episodes
@@ -31,6 +33,7 @@ public struct AniListInfo: Codable, Equatable, Hashable, Sendable {
         self.lastAiredAt = lastAiredAt
         self.coverURL = coverURL
         self.siteURL = siteURL
+        self.crunchyrollURL = crunchyrollURL
         self.syncedAt = syncedAt
     }
 
@@ -53,13 +56,15 @@ public struct AniListMedia: Identifiable, Equatable, Sendable {
     public var lastAiredAt: Date?
     public var coverURL: URL?
     public var siteURL: URL?
+    public var crunchyrollURL: URL?
     /// „TV“, „MOVIE“, „ONA“, …
     public var format: String?
     public var year: Int?
 
     public init(id: Int, title: String, status: String, episodes: Int? = nil, nextEpisode: Int? = nil,
                 nextAiringAt: Date? = nil, lastEpisode: Int? = nil, lastAiredAt: Date? = nil,
-                coverURL: URL? = nil, siteURL: URL? = nil, format: String? = nil, year: Int? = nil) {
+                coverURL: URL? = nil, siteURL: URL? = nil, crunchyrollURL: URL? = nil,
+                format: String? = nil, year: Int? = nil) {
         self.id = id
         self.title = title
         self.status = status
@@ -70,6 +75,7 @@ public struct AniListMedia: Identifiable, Equatable, Sendable {
         self.lastAiredAt = lastAiredAt
         self.coverURL = coverURL
         self.siteURL = siteURL
+        self.crunchyrollURL = crunchyrollURL
         self.format = format
         self.year = year
     }
@@ -77,7 +83,7 @@ public struct AniListMedia: Identifiable, Equatable, Sendable {
     public func info(syncedAt: Date = Date()) -> AniListInfo {
         AniListInfo(id: id, status: status, episodes: episodes, nextEpisode: nextEpisode, nextAiringAt: nextAiringAt,
                     lastEpisode: lastEpisode, lastAiredAt: lastAiredAt, coverURL: coverURL, siteURL: siteURL,
-                    syncedAt: syncedAt)
+                    crunchyrollURL: crunchyrollURL, syncedAt: syncedAt)
     }
 
     public static func statusText(_ status: String) -> String {
@@ -168,6 +174,7 @@ public struct AniListClient: Sendable {
     siteUrl
     coverImage { medium }
     nextAiringEpisode { episode airingAt }
+    externalLinks { site url }
     """
 
     /// Animes nach Titel suchen (beste Treffer zuerst, ohne Ü18-Titel).
@@ -249,6 +256,7 @@ public struct AniListClient: Sendable {
         struct Title: Decodable { let romaji: String?; let english: String? }
         struct Cover: Decodable { let medium: String? }
         struct NextAiring: Decodable { let episode: Int; let airingAt: Int }
+        struct ExternalLink: Decodable { let site: String?; let url: String? }
         struct Media: Decodable {
             let id: Int
             let title: Title?
@@ -259,6 +267,7 @@ public struct AniListClient: Sendable {
             let siteUrl: String?
             let coverImage: Cover?
             let nextAiringEpisode: NextAiring?
+            let externalLinks: [ExternalLink]?
         }
         struct Schedule: Decodable { let mediaId: Int; let episode: Int; let airingAt: Int }
         struct MediaPage: Decodable { let media: [Media]? }
@@ -307,6 +316,9 @@ public struct AniListClient: Sendable {
                 lastAiredAt: last.map { Self.date($0.airingAt) },
                 coverURL: item.coverImage?.medium.flatMap(URL.init(string:)),
                 siteURL: item.siteUrl.flatMap(URL.init(string:)),
+                crunchyrollURL: Crunchyroll.bestLink(from: (item.externalLinks ?? [])
+                    .filter { $0.site?.localizedCaseInsensitiveContains("crunchyroll") ?? false }
+                    .compactMap { $0.url.flatMap(URL.init(string:)) }),
                 format: item.format,
                 year: item.seasonYear
             )
