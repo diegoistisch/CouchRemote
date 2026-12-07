@@ -64,6 +64,12 @@ final class RemoteServer: ObservableObject {
     /// „Opening überspringen“ suchen und drücken (siehe `SkipButtonPresser`).
     private let skipQueue = DispatchQueue(label: "at.diego.couchremote.skip", qos: .userInitiated)
     private let injector: InputInjector
+    /// „Opening automatisch überspringen“: schaut regelmäßig nach dem Knopf (siehe `AutoSkipper`).
+    private lazy var autoSkipper = AutoSkipper(queue: skipQueue) { [weak self] label in
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self?.broadcast(.notice("„\(label)“ automatisch gedrückt")) }
+        }
+    }
     /// Zeigerbewegungen gleichmäßig abspielen (gegen WLAN-Ruckeln).
     private let smoother: PointerSmoother
     private let packetTiming = Locked(PacketTiming())
@@ -102,7 +108,10 @@ final class RemoteServer: ObservableObject {
         home.onKeyboardRequest = { [weak self] appID in
             self?.broadcast(.showKeyboard(appID: appID))
         }
+        autoSkipper.isEnabled = UserDefaults.standard.bool(forKey: Self.autoSkipKey)
     }
+
+    private static let autoSkipKey = "autoSkip"
 
     /// TCP ohne Nagle-Algorithmus: kleine Nachrichten (Mausbewegungen) gehen sofort raus,
     /// statt bis zu ~200 ms gesammelt zu werden.
@@ -379,6 +388,7 @@ final class RemoteServer: ObservableObject {
                 send(.welcome, to: client)
                 send(.apps(home.apps), to: client)
                 send(.anime(home.anime), to: client)
+                send(.autoSkip(autoSkipper.isEnabled), to: client)
                 setUpFastChannel(for: client, id: id)
             } else {
                 let code = String(format: "%04d", Int.random(in: 0...9999))
@@ -396,6 +406,7 @@ final class RemoteServer: ObservableObject {
                 send(.paired(token: token), to: client)
                 send(.apps(home.apps), to: client)
                 send(.anime(home.anime), to: client)
+                send(.autoSkip(autoSkipper.isEnabled), to: client)
                 setUpFastChannel(for: client, id: id)
             } else if attemptsLeft > 1 {
                 client.phase = .awaitingCode(code: expected, attemptsLeft: attemptsLeft - 1)
@@ -415,6 +426,11 @@ final class RemoteServer: ObservableObject {
 
         case let (.setAnime(anime), .authenticated):
             home.setAnime(anime) // → onAnimeChanged → broadcast an alle iPhones
+
+        case let (.setAutoSkip(enabled), .authenticated):
+            autoSkipper.isEnabled = enabled
+            UserDefaults.standard.set(enabled, forKey: Self.autoSkipKey)
+            broadcast(.autoSkip(enabled))
 
         case let (.search(appID, query), .authenticated):
             home.search(appID: appID, query: String(query.prefix(200)))

@@ -182,7 +182,12 @@ struct RemoteView: View {
                 client.send(.key(.fullscreen))
             }
             // Drückt am Mac „Opening überspringen“ (Crunchyroll) bzw. „Skip Intro“, falls er gerade da ist.
-            RemoteButton(systemImage: "forward.end", label: "Opening überspringen") {
+            // Lange drücken schaltet „automatisch überspringen“ um (gefülltes Symbol = an).
+            RemoteButton(systemImage: client.autoSkip ? "forward.end.fill" : "forward.end",
+                         label: "Opening überspringen",
+                         longPressLabel: client.autoSkip ? "Automatisch überspringen ausschalten"
+                                                         : "Automatisch überspringen einschalten",
+                         longPressAction: { client.setAutoSkip(!client.autoSkip) }) {
                 client.send(.key(.skip))
             }
         }
@@ -252,6 +257,16 @@ struct SettingsSheet: View {
                     .foregroundStyle(.secondary)
                 } header: {
                     Text("Trackpad-Geschwindigkeit")
+                }
+
+                if client.isConnected {
+                    Section {
+                        Toggle(isOn: Binding(get: { client.autoSkip }, set: { client.setAutoSkip($0) })) {
+                            Label("Opening automatisch überspringen", systemImage: "forward.end.fill")
+                        }
+                    } footer: {
+                        Text("Der Mac drückt „Opening überspringen“ selbst, sobald der Knopf erscheint. Auch per langem Druck auf die Überspringen-Taste.")
+                    }
                 }
 
                 Section {

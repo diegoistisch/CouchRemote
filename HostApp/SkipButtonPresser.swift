@@ -79,6 +79,23 @@ enum SkipButtonPresser {
         return "„\(candidate.text)“ gedrückt"
     }
 
+    /// Für „Automatisch überspringen“: drückt nur einen gerade sichtbaren Knopf, ohne Mausbewegung
+    /// und ohne Bedienungshilfen-Suche (läuft im Sekundentakt).
+    enum AutoResult {
+        case pressed(String)
+        case notFound
+        /// JavaScript im Browser nicht erlaubt (Einstellung oder Automation-Berechtigung fehlt).
+        case notAllowed
+    }
+
+    static func pressIfVisible() -> AutoResult {
+        switch runInBrowsers(findScript(includeHidden: false)) {
+        case .pressed(let label): return .pressed(label)
+        case .notFound: return .notFound
+        case .failed: return .notAllowed
+        }
+    }
+
     /// Vorderste App zuerst, danach alle laufenden Browser.
     private static func candidateApps() -> [NSRunningApplication] {
         let front = NSWorkspace.shared.frontmostApplication

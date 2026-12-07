@@ -16,6 +16,7 @@ final class RemoteCommandTests: XCTestCase {
             .openApp(id: UUID()),
             .setApps(HomeApp.defaults),
             .tvPower,
+            .setAutoSkip(true),
             .setAnime([AnimeEntry(title: "Frieren", currentEpisode: 3, totalEpisodes: 28,
                                   weekday: 6, hour: 17, minute: 30,
                                   updatedAt: Date(timeIntervalSince1970: 1_700_000_000))])
@@ -29,7 +30,7 @@ final class RemoteCommandTests: XCTestCase {
     func testRoundTripServerMessages() throws {
         let messages: [ServerMessage] = [
             .welcome, .pairingRequired, .pairingFailed(attemptsLeft: 3), .paired(token: "t0k3n"),
-            .apps(HomeApp.defaults), .notice("Fernseher aus"),
+            .apps(HomeApp.defaults), .notice("Fernseher aus"), .autoSkip(false),
             .anime([AnimeEntry(title: "Frieren", currentEpisode: 3, totalEpisodes: 28,
                                weekday: 6, hour: 17, minute: 30,
                                updatedAt: Date(timeIntervalSince1970: 1_700_000_000))])

@@ -57,6 +57,8 @@ public enum ClientMessage: Codable, Equatable, Sendable {
     case tvPower
     /// Anime-Liste („Als Nächstes“ auf der Startseite) komplett ersetzen.
     case setAnime([AnimeEntry])
+    /// „Opening automatisch überspringen“ ein- bzw. ausschalten.
+    case setAutoSkip(Bool)
 }
 
 /// Nachrichten Mac → iPhone.
@@ -77,6 +79,8 @@ public enum ServerMessage: Codable, Equatable, Sendable {
     case notice(String)
     /// Aktuelle Anime-Liste (nach dem Anmelden und bei jeder Änderung).
     case anime([AnimeEntry])
+    /// Ob der Mac „Opening überspringen“ automatisch drückt (nach dem Anmelden und bei jeder Änderung).
+    case autoSkip(Bool)
 }
 
 public enum RemoteProtocol {
